@@ -1,0 +1,17 @@
+metrics_to_run:
+  - test_metric
+
+custom_metrics:
+  - name: test_metric
+    execution: local
+    custom_function: |
+      def evaluate(instance: dict) -> dict:
+          print("\n=== DEBUG INSTANCE ===")
+          print("KEYS OF INSTANCE:", list(instance.keys()))
+          for k, v in instance.items():
+              if k != "agent_eval_data":
+                  print(f"  {k}: {type(v)}")
+              else:
+                  print(f"  agent_eval_data: keys={list(v.keys()) if hasattr(v, 'keys') else 'no keys'}, type={type(v)}")
+          print("======================\n")
+          return {"score": 5.0, "explanation": "debug success"}
