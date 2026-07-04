@@ -330,14 +330,8 @@ Core dashboard capabilities include:
 
 ## Screenshots
 
-Screenshots are not currently committed. Suggested release screenshots:
-
-```text
-docs/screenshots/dashboard-overview.png
-docs/screenshots/pending-approval-detail.png
-docs/screenshots/policy-fraud-review.png
-docs/screenshots/email-notification-log.png
-```
+![HisabAI Enterprise Dashboard](docs/images/dashboard-overview.png)
+*HisabAI Enterprise Dashboard*
 
 ## Future Improvements
 
