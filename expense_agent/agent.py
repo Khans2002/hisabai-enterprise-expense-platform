@@ -27,6 +27,11 @@ from google.adk.workflow import Workflow
 from pydantic import BaseModel, Field
 
 from .config import config
+from .fraud import detect_fraud
+from .notifications import notify_decision, notify_pending_review
+from .ocr import run_ocr
+from .rag import check_policy_compliance
+from .store import save_expense, update_status
 
 # ---------------------------------------------------------------------------
 # Pydantic schemas for structured data flow between nodes
@@ -92,8 +97,8 @@ def detect_prompt_injection(text: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def parse_expense_email(node_input: str) -> Event:
-    """Parse a Pub/Sub trigger event and extract expense data.
+def parse_expense_email(node_input: str, ctx: Context) -> Event:
+    """Parse a Pub/Sub trigger event, run OCR if receipt is present, and extract expense data.
 
     The trigger endpoint delivers the raw Pub/Sub message JSON. The
     expense payload lives in the ``data`` field, which may be
@@ -112,42 +117,114 @@ def parse_expense_email(node_input: str) -> Event:
         except Exception:
             return Event(output={"error": f"Failed to decode data: {data[:200]}"})
 
+    amount = float(data.get("amount", 0))
+    submitter = data.get("submitter", "unknown")
+    category = data.get("category", "other")
+    description = data.get("description", "")
+    date = data.get("date", "")
+    receipt_b64 = data.get("receipt_b64")
+    receipt_path = data.get("receipt_path")
+
+    # Run OCR if receipt is available
+    ocr_data = None
+    if receipt_b64 or receipt_path:
+        ocr_data = run_ocr(receipt_b64=receipt_b64, receipt_path=receipt_path)
+        if ocr_data:
+            amount = amount or ocr_data.get("amount", 0.0)
+            category = (
+                category
+                if category != "other"
+                else ocr_data.get("category", "other")
+            )
+            date = date or ocr_data.get("date", "")
+            if not description:
+                description = (
+                    f"OCR Merchant: {ocr_data.get('merchant')}. "
+                    f"{ocr_data.get('description', '')}"
+                )
+
+    ctx.state["ocr_data"] = ocr_data
+
     return Event(
         output={
-            "amount": float(data.get("amount", 0)),
-            "submitter": data.get("submitter", "unknown"),
-            "category": data.get("category", "other"),
-            "description": data.get("description", ""),
-            "date": data.get("date", ""),
+            "amount": amount,
+            "submitter": submitter,
+            "category": category,
+            "description": description,
+            "date": date,
         }
     )
 
 
 def route_by_amount(node_input: dict, ctx: Context) -> Event:
-    """Route expenses based on the threshold.
+    """Route expenses based on the threshold, running policy and fraud audits first."""
+    # 1. Run RAG Compliance & Fraud checks
+    policy_report = check_policy_compliance(
+        node_input.get("amount", 0.0),
+        node_input.get("category", ""),
+        node_input.get("description", ""),
+    )
 
-    Returns a routing event that the workflow uses to pick the next
-    node: ``AUTO_APPROVE`` for amounts under the threshold, ``NEEDS_REVIEW``
-    for amounts at or above the threshold.
+    fraud_report = detect_fraud(
+        {
+            "session_id": ctx.session.id,
+            "amount": node_input.get("amount", 0.0),
+            "submitter": node_input.get("submitter", "unknown"),
+            "category": node_input.get("category", ""),
+            "description": node_input.get("description", ""),
+            "date": node_input.get("date", ""),
+        }
+    )
 
-    Also stores the expense data in workflow state so the HITL
-    approval node can include it in the RequestInput payload.
-    """
+    ctx.state["policy_report"] = policy_report
+    ctx.state["fraud_report"] = fraud_report
     ctx.state["expense_data"] = node_input
+
     amount = node_input.get("amount", 0)
+    status = "approved" if amount < config.review_threshold else "pending"
+
+    # 2. Save initial claim status in local store
+    save_expense(
+        session_id=ctx.session.id,
+        expense_data=node_input,
+        status=status,
+        ocr_data=ctx.state.get("ocr_data"),
+        policy_report=policy_report,
+        fraud_report=fraud_report,
+    )
+
     if amount >= config.review_threshold:
         return Event(route="NEEDS_REVIEW", output=node_input)
     return Event(route="AUTO_APPROVE", output=node_input)
 
 
-def auto_approve(node_input: dict) -> Event:
-    """Auto-approve a low-value expense and log the decision."""
+def auto_approve(node_input: dict, ctx: Context) -> Event:
+    """Auto-approve a low-value expense, save state, and trigger notification."""
+    # Finalize approved status in database
+    save_expense(
+        session_id=ctx.session.id,
+        expense_data=node_input,
+        status="approved",
+        ocr_data=ctx.state.get("ocr_data"),
+        policy_report=ctx.state.get("policy_report"),
+        fraud_report=ctx.state.get("fraud_report"),
+    )
+
+    message = (
+        f"Expense auto-approved: ${node_input['amount']:.2f} "
+        f"from {node_input['submitter']}"
+    )
+
+    # Trigger submitter email notification
+    notify_decision(
+        node_input,
+        "approved",
+        "The expense was under the $100.00 threshold and was auto-approved.",
+    )
+
     log_entry = {
         "severity": "INFO",
-        "message": (
-            f"Expense auto-approved: ${node_input['amount']:.2f}"
-            f" from {node_input['submitter']}"
-        ),
+        "message": message,
         "decision": "approved",
         "amount": node_input["amount"],
         "submitter": node_input["submitter"],
@@ -193,6 +270,39 @@ def security_checkpoint(node_input: dict, ctx: Context) -> Event:
         ctx.state["security_alert"] = None
 
     return Event(route="CLEAN", output=node_input)
+
+
+def enrich_for_review(node_input: dict, ctx: Context) -> Event:
+    """Enriches the expense description with RAG policy checks and fraud metrics for the review agent."""
+    policy_report = ctx.state.get("policy_report", {})
+    fraud_report = ctx.state.get("fraud_report", {})
+
+    desc = node_input.get("description", "")
+    policy_violations = (
+        ", ".join(policy_report.get("violations", []))
+        if policy_report.get("violations")
+        else "None"
+    )
+    fraud_flags = (
+        ", ".join(fraud_report.get("flags", []))
+        if fraud_report.get("flags")
+        else "None"
+    )
+    risk_level = fraud_report.get("risk_level", "low")
+
+    enriched_desc = (
+        f"{desc}\n\n"
+        f"[SYSTEM AUDIT CONTEXT]\n"
+        f"Retrieved Policy rules:\n{policy_report.get('policy_text', '')}\n"
+        f"Policy Violations: {policy_violations}\n"
+        f"Fraud Risk Score: {fraud_report.get('risk_score', 0)}/100 (Level: {risk_level})\n"
+        f"Fraud Flags: {fraud_flags}"
+    )
+
+    enriched_input = {**node_input, "description": enriched_desc}
+    ctx.state["expense_data"] = enriched_input
+
+    return Event(output=enriched_input)
 
 
 # ---------------------------------------------------------------------------
@@ -243,12 +353,13 @@ review_agent = Agent(
     instruction="""You are an expense review agent. You receive expense reports
 of $100 or more that need review before approval.
 
-Analyze the expense and:
+You are provided with system audit context at the end of the description (including retrieved policy guidelines and fraud check flags).
+Analyze the expense and the system audit context, then:
 1. Check for risk factors: unusual category for the amount, vague description,
    suspiciously round numbers, very high value (>$1000), or potential policy
    violations.
 2. Call the `emit_expense_alert` tool with the submitter, amount, category,
-   and a brief risk summary explaining why this expense needs human review.
+   and a brief risk summary explaining why this expense needs human review (referencing RAG policy matches and fraud flags).
 3. Return a structured review.
 
 Your review MUST include:
@@ -278,6 +389,21 @@ def request_approval(node_input, ctx: Context):  # type: ignore[no-untyped-def]
     """
     expense = ctx.state.get("expense_data", {})
     security_alert = ctx.state.get("security_alert")
+    policy_report = ctx.state.get("policy_report")
+    fraud_report = ctx.state.get("fraud_report")
+
+    # Update database record to pending manager review
+    save_expense(
+        session_id=ctx.session.id,
+        expense_data=expense,
+        status="pending",
+        ocr_data=ctx.state.get("ocr_data"),
+        policy_report=policy_report,
+        fraud_report=fraud_report,
+    )
+
+    # Send pending approval notification email
+    notify_pending_review(expense, ctx.session.id)
 
     message = "Expense requires manager approval. Approve or reject."
     if security_alert:
@@ -302,6 +428,9 @@ def process_decision(node_input, ctx: Context) -> Event:  # type: ignore[no-unty
     approved = decision == "approve"
     expense = ctx.state.get("expense_data", {})
     status = "approved" if approved else "rejected"
+
+    # Update status in local database
+    update_status(ctx.session.id, status)
 
     log_entry = {
         "severity": "INFO" if approved else "WARNING",
@@ -328,7 +457,12 @@ def process_decision(node_input, ctx: Context) -> Event:  # type: ignore[no-unty
             "The submitter will be notified and may resubmit with additional documentation."
         )
 
-    return Event(output={"status": status, "message": " ".join(parts)})
+    message = " ".join(parts)
+
+    # Send final status notification email to user
+    notify_decision(expense, status, message)
+
+    return Event(output={"status": status, "message": message})
 
 
 # ---------------------------------------------------------------------------
@@ -349,10 +483,11 @@ root_agent = Workflow(
         (
             security_checkpoint,
             {
-                "CLEAN": review_agent,
+                "CLEAN": enrich_for_review,
                 "FLAGGED_INJECTION": request_approval,
             },
         ),
+        (enrich_for_review, review_agent),
         (review_agent, request_approval, process_decision),
     ],
 )
@@ -361,3 +496,4 @@ app = App(
     root_agent=root_agent,
     name="expense_agent",
 )
+

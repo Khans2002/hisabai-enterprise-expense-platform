@@ -1,6 +1,8 @@
 # Contributing
 
-Thank you for improving Smart Expense Approval Agent.
+Thank you for improving **HisabAI - Enterprise AI Expense Management Platform**.
+
+HisabAI was developed as a Google Kaggle 5-Day AI Agents Capstone project using Antigravity IDE. Contributions should preserve the project as a clear, reviewable enterprise AI expense management demo.
 
 ## Development Setup
 
@@ -26,7 +28,8 @@ Thank you for improving Smart Expense Approval Agent.
 ## Guidelines
 
 - Keep changes focused and easy to review.
-- Add or update tests when behavior changes.
-- Do not commit `.env`, credentials, generated traces, cache folders, or local virtual environments.
+- Add or update tests when application behavior changes.
+- Do not commit `.env`, credentials, generated traces, cache folders, local databases, artifacts, or virtual environments.
 - Preserve the configured model unless a change explicitly requires it.
-- Document any operational changes in `README.md`.
+- Document operational or user-facing changes in `README.md`.
+- Keep documentation consistent with the project name: **HisabAI - Enterprise AI Expense Management Platform**.

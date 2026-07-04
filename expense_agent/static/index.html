@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HisabAI - Enterprise AI Expense Management Platform</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom Style -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i class="fa-solid fa-brain brand-icon"></i>
+                <div>
+                    <h2>Hisab<span>AI</span></h2>
+                    <span class="brand-sub">ENTERPRISE EXPENSE PLATFORM</span>
+                </div>
+            </div>
+            
+            <div class="search-bar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="search-input" placeholder="Search claims...">
+            </div>
+
+            <div class="filter-tabs">
+                <button class="filter-tab active" data-filter="all">All</button>
+                <button class="filter-tab" data-filter="pending">Pending</button>
+                <button class="filter-tab" data-filter="approved">Approved</button>
+                <button class="filter-tab" data-filter="rejected">Rejected</button>
+            </div>
+
+            <div class="expense-list-container">
+                <div class="expense-list" id="expense-list">
+                    <div class="loading-spinner"><i class="fa-solid fa-circle-notch fa-spin"></i> Fetching records...</div>
+                </div>
+            </div>
+
+            <!-- Sidebar Footer: Developer Credit -->
+            <footer class="sidebar-footer">
+                <div class="developer-credit">
+                    <span class="credit-title">PLATFORM ARCHITECT</span>
+                    <span class="credit-name">Gooty Mohammed Sameer Khan</span>
+                    <span class="credit-details">Kaggle Capstone Demonstration</span>
+                </div>
+            </footer>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-workspace">
+            <header class="header">
+                <div class="header-title">
+                    <h1>Enterprise Approval Dashboard</h1>
+                    <p>Real-time RAG compliance check & fraud auditing pipeline</p>
+                </div>
+                
+                <div class="header-right">
+                    <div class="dev-attribution-header">
+                        <i class="fa-solid fa-code-branch"></i>
+                        <span>Developed by G. M. Sameer Khan</span>
+                    </div>
+                    <div class="user-profile">
+                        <div class="avatar"><i class="fa-solid fa-shield-cat"></i></div>
+                        <div class="user-info">
+                            <span class="user-name">Finance Administrator</span>
+                            <span class="user-role">Super Admin</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Metrics Grid -->
+            <section class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-icon bg-indigo"><i class="fa-solid fa-layer-group"></i></div>
+                    <div class="metric-details">
+                        <span class="metric-label">Claims Audited</span>
+                        <span id="metric-total-claims" class="metric-value">0</span>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon bg-emerald"><i class="fa-solid fa-clipboard-check"></i></div>
+                    <div class="metric-details">
+                        <span class="metric-label">Compliance Rate</span>
+                        <span id="metric-compliance-rate" class="metric-value">0%</span>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon bg-rose"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div class="metric-details">
+                        <span class="metric-label">Active Risk Alerts</span>
+                        <span id="metric-active-risk" class="metric-value">0</span>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon bg-amber"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+                    <div class="metric-details">
+                        <span class="metric-label">Savings Realized</span>
+                        <span id="metric-total-saved" class="metric-value">$0.00</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Main Layout Split -->
+            <div class="workspace-split">
+                <!-- Left panel: Detail view / Welcome view -->
+                <div class="detail-panel" id="detail-workspace">
+                    <!-- Welcome View -->
+                    <div class="welcome-card" id="welcome-view">
+                        <i class="fa-solid fa-folder-open pulse-animation"></i>
+                        <h2>Auditing Pipeline Idle</h2>
+                        <p>Select any submitted claim on the sidebar to review its details, parse extracted OCR receipt details, verify retrieved RAG policies, inspect fraud scores, and issue decisions.</p>
+                    </div>
+
+                    <!-- Detail View (Initially Hidden) -->
+                    <div class="detail-card glass-panel hidden" id="detail-view">
+                        <div class="detail-header">
+                            <div class="claimant-meta">
+                                <span id="detail-category" class="category-badge">Travel</span>
+                                <h2 id="detail-submitter">alice@company.com</h2>
+                                <p class="claimant-date"><i class="fa-solid fa-calendar-days"></i> Submitted: <span id="detail-date">2026-06-20</span></p>
+                            </div>
+                            <div class="claimant-amount">
+                                <span id="detail-amount" class="amount-value">$0.00</span>
+                            </div>
+                        </div>
+
+                        <div class="detail-body">
+                            <!-- Column 1: Details & OCR -->
+                            <div class="detail-col">
+                                <section class="detail-section">
+                                    <h3><i class="fa-solid fa-align-left text-indigo"></i> Submission Details</h3>
+                                    <p id="detail-description" class="description-text"></p>
+                                </section>
+
+                                <section class="detail-section" id="ocr-section">
+                                    <h3><i class="fa-solid fa-camera-retro text-indigo"></i> OCR Receipt Audit</h3>
+                                    <div class="ocr-box">
+                                        <div class="ocr-meta">
+                                            <span id="ocr-merchant">United Airlines</span>
+                                            <span id="ocr-date">Date: 2026-06-20</span>
+                                        </div>
+                                        <p id="ocr-desc" class="ocr-text"></p>
+                                    </div>
+                                </section>
+                            </div>
+
+                            <!-- Column 2: RAG & Fraud -->
+                            <div class="detail-col">
+                                <section class="detail-section compliance-panel">
+                                    <h3><i class="fa-solid fa-scroll text-emerald"></i> RAG Policy Compliance</h3>
+                                    <div id="policy-status-badge" class="badge">
+                                        <i class="fa-solid fa-circle-notch fa-spin"></i> Checking
+                                    </div>
+                                    
+                                    <div class="violations-box hidden" id="violations-box">
+                                        <h4>Policy Violations</h4>
+                                        <ul id="violations-list"></ul>
+                                    </div>
+
+                                    <div class="policy-citation-box">
+                                        <h4>Retrieved Corporate Policy Rules</h4>
+                                        <p id="policy-text" class="policy-citation-text"></p>
+                                    </div>
+                                </section>
+
+                                <section class="detail-section fraud-panel">
+                                    <h3><i class="fa-solid fa-shield-halved text-rose"></i> Fraud Risk Evaluation</h3>
+                                    <div class="risk-gauge-container">
+                                        <div class="risk-gauge-bar">
+                                            <div class="risk-gauge-fill" id="risk-score-fill" style="width: 0%;"></div>
+                                        </div>
+                                        <div class="risk-labels">
+                                            <span>Risk Score: <strong id="risk-score-value">0</strong>/100</span>
+                                            <span id="risk-level-label" class="badge">Low</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="fraud-flags-box" id="fraud-flags-box">
+                                        <h4>Detected Indicators</h4>
+                                        <div class="flag-container" id="flag-list"></div>
+                                    </div>
+
+                                    <div class="duplicate-alert hidden" id="duplicate-details-box">
+                                        <div class="duplicate-title"><i class="fa-solid fa-clone"></i> Duplicate Match Alert</div>
+                                        <div class="duplicate-body">
+                                            Matched duplicate in session <span id="dup-session-id" class="code-font"></span><br/>
+                                            Amount: <strong id="dup-amount"></strong> | Date: <span id="dup-date"></span><br/>
+                                            Status: <span id="dup-status" class="badge"></span>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+
+                        <div class="detail-footer" id="action-panel">
+                            <button class="btn btn-danger" id="btn-reject">
+                                <i class="fa-solid fa-ban"></i> Reject Claim
+                            </button>
+                            <button class="btn btn-success" id="btn-approve">
+                                <i class="fa-solid fa-check-double"></i> Approve Claim
+                            </button>
+                        </div>
+                        
+                        <div class="decision-status hidden" id="decision-status-box">
+                            <i class="fa-solid fa-check-circle"></i> Claim Decision Finalized: <span id="decision-status-value">APPROVED</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right panel: Charts & Email Log -->
+                <div class="analytics-panel">
+                    <!-- Dynamic Charts Card -->
+                    <div class="chart-card glass-panel">
+                        <h3><i class="fa-solid fa-chart-simple text-indigo"></i> Expense Analytics</h3>
+                        <div id="chart-container" class="chart-container">
+                            <!-- Dynamically generated SVG Chart -->
+                            <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Generating charts...</div>
+                        </div>
+                    </div>
+
+                    <!-- Platform Notifications Log Drawer -->
+                    <div class="logs-card glass-panel">
+                        <h3><i class="fa-solid fa-paper-plane text-emerald"></i> Email Notification History</h3>
+                        <div class="log-entries-container" id="log-entries">
+                            <div class="loading-spinner"><i class="fa-solid fa-spinner fa-spin"></i> Fetching email logs...</div>
+                        </div>
+                    </div>
+                </div> <!-- Closes analytics-panel -->
+            </div> <!-- Closes workspace-split -->
+        </main> <!-- Closes main-workspace -->
+    </div> <!-- Closes app-container -->
+    <!-- Custom script for dashboard controllers -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
+
+
